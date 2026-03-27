@@ -1,16 +1,10 @@
-﻿using System.Text;
-
-namespace OBP200_RolePlayingGame;
-
-
-class Program
+﻿class Program
 {
     // ======= Globalt tillstånd  =======
 
     // Spelarens "databas": alla värden som strängar
     // index: 0 Name, 1 Class, 2 HP, 3 MaxHP, 4 ATK, 5 DEF, 6 GOLD, 7 XP, 8 LEVEL, 9 POTIONS, 10 INVENTORY (semicolon-sep)
-    static string[] Player = new string[11];
-
+    static Player? player; //klassen heter Player, variabeln player 
     // Rum: [type, label]
     // types: battle, treasure, shop, rest, boss
     static List<string[]> Rooms = new List<string[]>();
@@ -78,39 +72,54 @@ class Program
         string cls = "Warrior";
         int hp = 0, maxhp = 0, atk = 0, def = 0;
         int potions = 0, gold = 0;
-        
+
         switch (k)
         {
             case "1": // Warrior: tankig
                 cls = "Warrior";
-                maxhp = 40; hp = 40; atk = 7; def = 5; potions = 2; gold = 15;
+                maxhp = 40;
+                hp = 40;
+                atk = 7;
+                def = 5;
+                potions = 2;
+                gold = 15;
                 break;
             case "2": // Mage: hög damage, låg def
                 cls = "Mage";
-                maxhp = 28; hp = 28; atk = 10; def = 2; potions = 2; gold = 15;
+                maxhp = 28;
+                hp = 28;
+                atk = 10;
+                def = 2;
+                potions = 2;
+                gold = 15;
                 break;
             case "3": // Rogue: krit-chans
                 cls = "Rogue";
-                maxhp = 32; hp = 32; atk = 8; def = 3; potions = 3; gold = 20;
+                maxhp = 32;
+                hp = 32;
+                atk = 8;
+                def = 3;
+                potions = 3;
+                gold = 20;
                 break;
             default:
                 cls = "Warrior";
-                maxhp = 40; hp = 40; atk = 7; def = 5; potions = 2; gold = 15;
+                maxhp = 40;
+                hp = 40;
+                atk = 7;
+                def = 5;
+                potions = 2;
+                gold = 15;
                 break;
         }
 
-        // Fyll player-array
-        Player[0] = name;
-        Player[1] = cls;
-        Player[2] = hp.ToString();
-        Player[3] = maxhp.ToString();
-        Player[4] = atk.ToString();
-        Player[5] = def.ToString();
-        Player[6] = gold.ToString();
-        Player[7] = "0";   // XP
-        Player[8] = "1";   // LEVEL
-        Player[9] = potions.ToString();
-        Player[10] = "Wooden Sword;Cloth Armor"; // inventory som semicolon-separerad sträng
+        player = new Player
+        {
+            Name = name,
+            CharacterClass = cls, Health = hp, MaxHealth = maxhp,
+            Attack = atk, Defense = def, Gold = gold, Experience = 0, Level = 1, Potions = potions,
+            Inventory = new List<string> { "Wooden Sword", "Cloth Armor" }
+        }; // inventory som semicolon-separerad sträng
 
         // Initiera karta (linjärt äventyr)
         Rooms.Clear();
@@ -126,6 +135,17 @@ class Program
 
         Console.WriteLine($"Välkommen, {name} the {cls}!");
         ShowStatus();
+
+    static void ShowStatus()
+        { 
+            if (player == null) return;
+            Console.WriteLine($"[{player.Name} | {player.CharacterClass}]  HP {player.Health}/{player.MaxHealth}  Attack {player.Attack}  Defense {player.Defense}  Level {player.Level}  Experience {player.Experience}  Guld {player.Gold}  Drycker {player.Potions}");
+    
+            if (player.Inventory.Count > 0)
+            {
+                Console.WriteLine($"Väska: {string.Join(", ", player.Inventory)}");
+            }
+        }
     }
 
     static void RunGameLoop()
@@ -410,9 +430,12 @@ class Program
 
     static void ApplyDamageToPlayer(int dmg)
     {
-        int hp = ParseInt(Player[2], 0);
-        hp -= Math.Max(0, dmg);
-        Player[2] = Math.Max(0, hp).ToString();
+        if (player == null) return; 
+        player.Health -= Math.Max (0, dmg);
+        if (player.Health <= 0)
+        {
+            player.Health = 0;
+        }
     }
 
     static void UsePotion()
@@ -444,10 +467,10 @@ class Program
         if (cls == "Mage") chance = 0.35;
         return Rng.NextDouble() < chance;
     }
-
+    
     static bool IsPlayerDead()
     {
-        return ParseInt(Player[2], 0) <= 0;
+        return player == null || player.Health <= 0;
     }
 
     static void AddPlayerXp(int amount)
