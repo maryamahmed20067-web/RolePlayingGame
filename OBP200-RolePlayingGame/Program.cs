@@ -1,16 +1,21 @@
-﻿class Program
+﻿
+using OBP200_RolePlayingGame;
+using System.Text;
+
+class Program
 {
     // ======= Globalt tillstånd  =======
 
     // Spelarens "databas": alla värden som strängar
     // index: 0 Name, 1 Class, 2 HP, 3 MaxHP, 4 ATK, 5 DEF, 6 GOLD, 7 XP, 8 LEVEL, 9 POTIONS, 10 INVENTORY (semicolon-sep)
     static Player? player; //klassen heter Player, variabeln player 
+
     // Rum: [type, label]
     // types: battle, treasure, shop, rest, boss
     static List<string[]> Rooms = new List<string[]>();
 
     // Fiendemallar: [type, name, HP, ATK, DEF, XPReward, GoldReward]
-    static List<string[]> EnemyTemplates = new List<string[]>();
+    static List<Enemy> EnemyTemplates = new List<Enemy>();
 
     // Status för kartan
     static int CurrentRoomIndex = 0;
@@ -135,17 +140,6 @@
 
         Console.WriteLine($"Välkommen, {name} the {cls}!");
         ShowStatus();
-
-    static void ShowStatus()
-        { 
-            if (player == null) return;
-            Console.WriteLine($"[{player.Name} | {player.CharacterClass}]  HP {player.Health}/{player.MaxHealth}  Attack {player.Attack}  Defense {player.Defense}  Level {player.Level}  Experience {player.Experience}  Guld {player.Gold}  Drycker {player.Potions}");
-    
-            if (player.Inventory.Count > 0)
-            {
-                Console.WriteLine($"Väska: {string.Join(", ", player.Inventory)}");
-            }
-        }
     }
 
     static void RunGameLoop()
@@ -156,13 +150,13 @@
             Console.WriteLine($"--- Rum {CurrentRoomIndex + 1}/{Rooms.Count}: {room[1]} ({room[0]}) ---");
 
             bool continueAdventure = EnterRoom(room[0]);
-            
+
             if (IsPlayerDead())
             {
                 Console.WriteLine("Du har stupat... Spelet över.");
                 break;
             }
-            
+
             if (!continueAdventure)
             {
                 Console.WriteLine("Du lämnar äventyret för nu.");
@@ -170,14 +164,14 @@
             }
 
             CurrentRoomIndex++;
-            
+
             if (CurrentRoomIndex >= Rooms.Count)
             {
                 Console.WriteLine();
                 Console.WriteLine("Du har klarat äventyret!");
                 break;
             }
-            
+
             Console.WriteLine();
             Console.WriteLine("[C] Fortsätt     [Q] Avsluta till huvudmeny");
             Console.Write("Val: ");
@@ -220,17 +214,17 @@
     static bool DoBattle(bool isBoss)
     {
         var enemy = GenerateEnemy(isBoss);
-        Console.WriteLine($"En {enemy[1]} dyker upp! (HP {enemy[2]}, ATK {enemy[3]}, DEF {enemy[4]})");
+        Console.WriteLine($"En {enemy.Name} dyker upp! (HP {enemy.Health}, ATK {enemy.Attack}, DEF {enemy.Defense})");
 
-        int enemyHp = ParseInt(enemy[2], 10);
-        int enemyAtk = ParseInt(enemy[3], 3);
-        int enemyDef = ParseInt(enemy[4], 0);
+        int enemyHp = enemy.Health;
+        int enemyAtk = enemy.Attack;
+        int enemyDef = enemy.Defense;
 
         while (enemyHp > 0 && !IsPlayerDead())
         {
             Console.WriteLine();
             ShowStatus();
-            Console.WriteLine($"Fiende: {enemy[1]} HP={enemyHp}");
+            Console.WriteLine($"Fiende: {enemy.Name} HP={enemyHp}");
             Console.WriteLine("[A] Attack   [X] Special   [P] Dryck   [R] Fly");
             if (isBoss) Console.WriteLine("(Du kan inte fly från en boss!)");
             Console.Write("Val: ");
@@ -241,13 +235,13 @@
             {
                 int damage = CalculatePlayerDamage(enemyDef);
                 enemyHp -= damage;
-                Console.WriteLine($"Du slog {enemy[1]} för {damage} skada.");
+                Console.WriteLine($"Du slog {enemy.Name} för {damage} skada.");
             }
             else if (cmd == "X")
             {
                 int special = UseClassSpecial(enemyDef, isBoss);
                 enemyHp -= special;
-                Console.WriteLine($"Special! {enemy[1]} tar {special} skada.");
+                Console.WriteLine($"Special! {enemy.Name} tar {special} skada.");
             }
             else if (cmd == "P")
             {
@@ -275,7 +269,7 @@
             // Fiendens tur
             int enemyDamage = CalculateEnemyDamage(enemyAtk);
             ApplyDamageToPlayer(enemyDamage);
-            Console.WriteLine($"{enemy[1]} anfaller och gör {enemyDamage} skada!");
+            Console.WriteLine($"{enemy.Name} anfaller och gör {enemyDamage} skada!");
         }
 
         if (IsPlayerDead())
@@ -284,47 +278,87 @@
         }
 
         // Vinstrapporter, XP, guld, loot
-        int xpReward = ParseInt(enemy[5], 5);
-        int goldReward = ParseInt(enemy[6], 3);
+        int xpReward = enemy.XpReward;
+        int goldReward = enemy.GoldReward;
 
         AddPlayerXp(xpReward);
         AddPlayerGold(goldReward);
 
         Console.WriteLine($"Seger! +{xpReward} XP, +{goldReward} guld.");
-        MaybeDropLoot(enemy[1]);
-
+        MaybeDropLoot(enemy.Name);
         return true;
     }
 
-    static string[] GenerateEnemy(bool isBoss)
+    static Enemy GenerateEnemy(bool isBoss)
     {
         if (isBoss)
         {
-            // Boss-mall
-            return new[] { "boss", "Urdraken", "55", "9", "4", "30", "50" };
+            return new Enemy
+            {
+                Name = "Urdraken",
+                Health = 55,
+                Attack = 9,
+                Defense = 4,
+                XpReward = 30,
+                GoldReward = 50
+            };
         }
         else
         {
-            // Slumpa bland templates
             var template = EnemyTemplates[Rng.Next(EnemyTemplates.Count)];
-            
-            // Slmumpmässig justering av stats
-            int hp = ParseInt(template[2], 10) + Rng.Next(-1, 3);
-            int atk = ParseInt(template[3], 3) + Rng.Next(0, 2);
-            int def = ParseInt(template[4], 0) + Rng.Next(0, 2);
-            int xp = ParseInt(template[5], 4) + Rng.Next(0, 3);
-            int gold = ParseInt(template[6], 2) + Rng.Next(0, 3);
-            return new[] { template[0], template[1], hp.ToString(), atk.ToString(), def.ToString(), xp.ToString(), gold.ToString() };
+
+            return new Enemy
+            {
+                Name = template.Name,
+                Health = template.Health + Rng.Next(-1, 3),
+                Attack = template.Attack + Rng.Next(0, 2),
+                Defense = template.Defense + Rng.Next(0, 2),
+                XpReward = template.XpReward + Rng.Next(0, 3),
+                GoldReward = template.GoldReward + Rng.Next(0, 3)
+            };
         }
     }
 
     static void InitEnemyTemplates()
     {
         EnemyTemplates.Clear();
-        EnemyTemplates.Add(new[] { "beast", "Vildsvin", "18", "4", "1", "6", "4" });
-        EnemyTemplates.Add(new[] { "undead", "Skelett", "20", "5", "2", "7", "5" });
-        EnemyTemplates.Add(new[] { "bandit", "Bandit", "16", "6", "1", "8", "6" });
-        EnemyTemplates.Add(new[] { "slime", "Geléslem", "14", "3", "0", "5", "3" });
+        EnemyTemplates.Add(new Enemy
+        {
+            Name = "Vildsvin",
+            Health = 18,
+            Attack = 4,
+            Defense = 1,
+            XpReward = 6,
+            GoldReward = 4
+        });
+        EnemyTemplates.Add(new Enemy
+        {
+            Name = "Skelett",
+            Health = 20,
+            Attack = 5,
+            Defense = 2,
+            XpReward = 7,
+            GoldReward = 5
+        });
+        EnemyTemplates.Add(new Enemy
+        {
+            Name = "Bandit",
+            Health = 16,
+            Attack = 6,
+            Defense = 1,
+            XpReward = 8,
+            GoldReward = 6
+        });
+
+        EnemyTemplates.Add(new Enemy
+        {
+            Name = "Geléslem",
+            Health = 14,
+            Attack = 3,
+            Defense = 0,
+            XpReward = 5,
+            GoldReward = 3
+        });
     }
 
     static int CalculatePlayerDamage(int enemyDef)
@@ -389,30 +423,33 @@
                 specialDmg = 1;
             }
         }
+
         if (vsBoss)
         {
             specialDmg = (int)Math.Round(specialDmg * 0.8);
         }
+
         return Math.Max(0, specialDmg);
     }
 
     static int CalculateEnemyDamage(int enemyAtk)
     {
-        if (player == null) return 0; 
+        if (player == null) return 0;
         int roll = Rng.Next(0, 3);
-        int dmg = Math.Max (1, enemyAtk - (player.Defense / 2))+ roll;
+        int dmg = Math.Max(1, enemyAtk - (player.Defense / 2)) + roll;
         if (Rng.NextDouble() < 0.1)
         {
             dmg = Math.Max(1, dmg - 2);
         }
+
         return dmg;
     }
 
     static void ApplyDamageToPlayer(int dmg)
     {
-        if (player == null) return; 
-        player.Health -= Math.Max (0, dmg);
-        if (player.Health <= 0)
+        if (player == null) return;
+        player.Health -= Math.Max(0, dmg);
+        player.TakeDamage(dmg);
         {
             player.Health = 0;
         }
@@ -425,9 +462,11 @@
         {
             Console.WriteLine("Du har inga drycker kvar.");
             return;
-        } int heal = 12;
+        }
+
+        int heal = 12;
         int oldHealth = player.Health;
-        player.Health = Math.Min(player.MaxHealth, player.Health + heal);
+        player.Heal(heal);
         player.Potions--;
         Console.WriteLine($"Du dricker en dryck och återfår {player.Health - oldHealth} HP.");
     }
@@ -435,13 +474,13 @@
     static bool TryRunAway()
     {
         // Flyktschans baserad på karaktärsklass
-        if (player == null) return false; 
+        if (player == null) return false;
         double chance = 0.25;
-         if (player.CharacterClass == "Rogue") chance = 0.5;
+        if (player.CharacterClass == "Rogue") chance = 0.5;
         if (player.CharacterClass == "Mage") chance = 0.35;
         return Rng.NextDouble() < chance;
     }
-    
+
     static bool IsPlayerDead()
     {
         return player == null || player.Health <= 0;
@@ -449,17 +488,17 @@
 
     static void AddPlayerXp(int amount)
     {
-        if (player == null) return; 
-        player.Experience +=  Math.Min (0, amount);
+        if (player == null) return;
+        player.Experience += amount;
         MaybeLevelUp();
     }
 
     static void AddPlayerGold(int amount)
     {
-        if (player == null) return; 
-        player.Gold += Math.Min (0, amount);
+        if (player == null) return;
+        player.Gold += amount;
     }
-    
+
     static void MaybeLevelUp()
     {
         if (player == null) return;
@@ -500,7 +539,7 @@
             Console.WriteLine($"Du når nivå {player.Level}! Värden ökade och HP återställd.");
         }
     }
-    
+
     static void MaybeDropLoot(string enemyName)
     {
         if (player == null) return;
@@ -508,7 +547,7 @@
         {
             string item = "Minor Gem";
             if (enemyName.Contains("Urdraken")) item = "Dragon Scale";
-            player.Inventory.Add(item); 
+            player.Inventory.Add(item);
             Console.WriteLine($"Föremål hittat: {item} (lagt i din väska)");
         }
     }
@@ -533,8 +572,10 @@
             player.Inventory.Add(found);
             Console.WriteLine($"Du plockar upp: {found}");
         }
+
         return true;
     }
+
     static bool DoShop()
     {
         Console.WriteLine("En vandrande köpman erbjuder sina varor:");
@@ -576,6 +617,7 @@
                 Console.WriteLine("Köpmannen förstår inte ditt val.");
             }
         }
+
         return true;
     }
 
@@ -593,7 +635,7 @@
             Console.WriteLine("Du har inte råd.");
         }
     }
-    
+
     static void SellMinorGems()
     {
         if (player == null) return;
@@ -603,12 +645,14 @@
             Console.WriteLine("Du har inga föremål att sälja.");
             return;
         }
+
         int count = player.Inventory.Count(x => x == "Minor Gem");
         if (count == 0)
         {
             Console.WriteLine("Inga 'Minor Gem' i väskan.");
             return;
         }
+
         player.Inventory = player.Inventory.Where(x => x != "Minor Gem").ToList();
         AddPlayerGold(count * 5);
         Console.WriteLine($"Du säljer {count} st Minor Gem för {count * 5} guld.");
@@ -617,38 +661,23 @@
     static bool DoRest()
     {
         if (player == null) return false;
-        Console.WriteLine("Du slår läger och vilar"); 
+        Console.WriteLine("Du slår läger och vilar");
         player.Health = player.MaxHealth;
         Console.WriteLine("HP återställt till max.");
         return true;
     }
-    
-    // ======= Status =======
 
+    // ======= Status =======
     static void ShowStatus()
     {
         if (player == null) return;
 
-        Console.WriteLine($"[{player.Name} | {player.CharacterClass}]  HP {player.Health}/{player.MaxHealth}  ATK {player.Attack}  DEF {player.Defense}  LVL {player.Level}  XP {player.Experience}  Guld {player.Gold}  Drycker {player.Potions}");
+        Console.WriteLine(
+            $"[{player.Name} | {player.CharacterClass}]  HP {player.Health}/{player.MaxHealth}  ATK {player.Attack}  DEF {player.Defense}  LVL {player.Level}  XP {player.Experience}  Guld {player.Gold}  Drycker {player.Potions}");
 
         if (player.Inventory.Count > 0)
         {
             Console.WriteLine($"Väska: {string.Join(", ", player.Inventory)}");
         }
     }
-    
-    // ======= Hjälpmetoder =======
 
-    static int ParseInt(string s, int fallback)
-    {
-        try
-        {
-            int value = Convert.ToInt32(s);
-            return value;
-        }
-        catch (Exception e)
-        {
-            return fallback;
-        }
-    }
-}
